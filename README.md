@@ -6,8 +6,6 @@ This project simulates a real-time distributed log processing pipeline using an 
 
 ### Live Dashboard
 
-![Realtime Dashboard](dashboard/assets/dashboard-preview.png)
-
 Demo: https://realtimelogflow.netlify.app/
 
 ## Tech Stack
