@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LogFlow | Log processing dashboard</title>
+<style>
+  :root{color-scheme:dark;background:#10151b;color:#e8f1f5;font:16px system-ui;--border:#35434e;--accent:#8fe7ca}
+  body{max-width:1050px;margin:0 auto;padding:36px 20px 60px}
+  header,section{border-bottom:1px solid var(--border);padding:0 0 22px;margin-bottom:22px}
+  header p,small{color:#abc0ce} h1{font-size:clamp(2.3rem,6vw,4rem);margin:4px 0}
+  h2{font-size:1.18rem} button,input{font:inherit;padding:10px;border-radius:7px;border:1px solid var(--border)}
+  button{cursor:pointer;background:var(--accent);color:#0f2721;font-weight:700}
+  input{background:#19232c;color:inherit;flex:1;min-width:0}
+  form,.stats{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.stats div{background:#19232c;padding:14px 20px;border-radius:8px}
+  output{display:block;white-space:pre-wrap;margin-top:14px} ul{list-style:none;padding-left:0}
+  li{padding:9px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+  a{color:var(--accent)} :focus-visible{outline:2px solid white;outline-offset:3px}
+</style>
+<header>
+  <h1>LogFlow</h1>
+  <p>Process sample events, inspect retries, and ask a question grounded in the log stream.</p>
+  <button id="seed">Generate sample events</button>
+  <a href="/docs">API docs</a>
+  <p id="status" role="status"></p>
+</header>
+<main>
+  <section>
+    <h2>Pipeline</h2>
+    <div class="stats"><div>Processed <strong id="processed">0</strong></div><div>Dead letter <strong id="dead">0</strong></div></div>
+    <h2>Recent processed events</h2><ul id="events"></ul>
+    <h2>Dead-letter events</h2><ul id="dead-events"></ul>
+  </section>
+  <section>
+    <h2>Analyze an incident</h2>
+    <form id="analyze">
+      <label for="question">Question</label>
+      <input id="question" value="Why did the database connection pool exhaust connections?" minlength="3" maxlength="300" required>
+      <button>Analyze</button>
+    </form>
+    <output id="answer" aria-live="polite"></output>
+  </section>
+</main>
+<script>
+  const byId = (id) => document.getElementById(id)
+  async function request(path, options) {
+    const response = await fetch(path, options)
+    if (!response.ok) throw new Error('Request failed (' + response.status + ')')
+    return response.json()
+  }
+  function renderList(id, events) {
+    const items = events.map(event => {
+      const item = document.createElement('li')
+      item.textContent = [event.level, event.service, event.message, 'Attempt ' + event.attempt, event.reason]
+        .filter(Boolean).join(' · ')
+      return item
+    })
+    if (!items.length) {
+      const item = document.createElement('li')
+      item.textContent = 'No events yet.'
+      items.push(item)
+    }
+    byId(id).replaceChildren(...items)
+  }
+  async function refresh() {
+    try {
+      const data = await request('/api/dashboard')
+      byId('processed').textContent = data.processed
+      byId('dead').textContent = data.dead_letter
+      renderList('events', data.events)
+      renderList('dead-events', data.dead_events)
+    } catch (error) {
+      byId('status').textContent = 'Could not refresh the pipeline.'
+    }
+  }
+  byId('seed').onclick = async () => {
+    byId('seed').disabled = true
+    try {
+      const data = await request('/api/demo', {method: 'POST'})
+      byId('status').textContent = data.queued + ' sample events queued.'
+      await refresh()
+    } catch (error) { byId('status').textContent = error.message }
+    finally { byId('seed').disabled = false }
+  }
+  byId('analyze').onsubmit = async (event) => {
+    event.preventDefault()
+    const answer = byId('answer')
+    const button = event.currentTarget.querySelector('button')
+    button.disabled = true
+    answer.textContent = 'Analyzing…'
+    try {
+      const data = await request('/api/analyze', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({question: byId('question').value})
+      })
+      const evidence = data.evidence.map(row => '[' + row.id + '] ' + row.text)
+      answer.textContent = [data.summary, 'Mode: ' + data.mode, ...evidence].join('\n')
+    } catch (error) { answer.textContent = error.message }
+    finally { button.disabled = false }
+  }
+  refresh()
+  setInterval(refresh, 2000)
+</script>
+</html>

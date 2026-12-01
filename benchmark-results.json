@@ -1,0 +1,19 @@
+{
+  "events": 2000,
+  "synthetic_work_ms": 4,
+  "seconds_by_worker_count": {
+    "1": [
+      8.763,
+      8.806,
+      8.942
+    ],
+    "4": [
+      2.327,
+      2.366,
+      2.356
+    ]
+  },
+  "median_1_worker_seconds": 8.806,
+  "median_4_workers_seconds": 2.356,
+  "drain_time_reduction_pct": 73.25
+}
